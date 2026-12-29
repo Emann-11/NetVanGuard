@@ -1,0 +1,4 @@
+# One IPv4 address or CIDR range per line.
+# These are documentation-only example ranges; replace with real threat intel.
+203.0.113.0/24
+198.51.100.7
