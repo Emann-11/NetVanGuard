@@ -7,12 +7,16 @@
             "args": [
                 "-fdiagnostics-color=always",
                 "-g",
-                "${file}",
+                "-std=c++17",
+                "${workspaceFolder}\\src\\main.cpp",
+                "${workspaceFolder}\\src\\detector\\syn_flood_rule.cpp",
+                "${workspaceFolder}\\src\\detector\\ping_flood_rule.cpp",
                 "-o",
-                "${fileDirname}\\${fileBasenameNoExtension}.exe"
+                "${workspaceFolder}\\src\\main.exe",
+                "-lws2_32"
             ],
             "options": {
-                "cwd": "${fileDirname}"
+                "cwd": "${workspaceFolder}\\src"
             },
             "problemMatcher": [
                 "$gcc"

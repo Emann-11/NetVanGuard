@@ -5,6 +5,8 @@
 #include <cstdint>
 #include "../stats/TopTalkerHeap.h"
 #include "../detector/AnomalyDetector.h"
+#include "../detector/syn_flood_rule.h"
+#include "../detector/ping_flood_rule.h"
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -85,6 +87,16 @@ const uint8_t PROTO_UDP  = 17;
 class PcapReader {
 private:
     std::string filePath;
+    netvanguard::SynFloodRule synFlood;
+    netvanguard::PingFloodRule pingFlood;
+    int floodAlerts = 0;
+
+    void runRule(netvanguard::DetectionRule& rule, const netvanguard::Packet& packet) {
+        if (auto alert = rule.evaluate(packet)) {
+            std::cout << "[ALERT][" << alert->severity << "] " << alert->message << std::endl;
+            floodAlerts++;
+        }
+    }
 
     // Temporary: prints the first few TCP/UDP packets so ports/flags can be checked
     // against Wireshark. Set to false (or remove) once parsing is verified.
@@ -183,6 +195,34 @@ public:
                 debugShown++;
             }
 
+            // Detection rules ke liye Packet struct fill karo
+            netvanguard::Packet packet;
+            packet.srcIp = srcIpStr;
+            packet.destIp = dstIpStr;
+            packet.srcPort = srcPort;
+            packet.destPort = dstPort;
+            packet.tcpFlags = tcpFlags;
+            packet.timestamp = p_header.ts_sec + p_header.ts_usec / 1e6;
+            packet.payloadLen = static_cast<uint32_t>(remaining);
+
+            const std::string name = protoName;
+            if (name == "TCP") {
+                packet.protocol = netvanguard::Protocol::TCP;
+                size_t tcpLen = (static_cast<uint8_t>(transport[12]) >> 4) * 4;
+                packet.payloadLen = remaining >= tcpLen ? static_cast<uint32_t>(remaining - tcpLen) : 0;
+            } else if (name == "UDP") {
+                packet.protocol = netvanguard::Protocol::UDP;
+                packet.payloadLen = static_cast<uint32_t>(remaining - sizeof(UDPHeader));
+            } else if (name == "ICMP" && remaining >= 8) {
+                packet.protocol = netvanguard::Protocol::ICMP;
+                packet.icmpType = static_cast<uint8_t>(transport[0]);
+                packet.icmpCode = static_cast<uint8_t>(transport[1]);
+                packet.payloadLen = static_cast<uint32_t>(remaining - 8);
+            }
+
+            runRule(synFlood, packet);
+            runRule(pingFlood, packet);
+
             // Traffic ko TopTalkerHeap aur AnomalyDetector mein add karein
             tracker.addTraffic(srcIpStr, p_header.incl_len);
           if (dstPort != 0) detector.analyzePacket(srcIpStr, dstPort);
@@ -194,6 +234,7 @@ else detector.analyzePacket(srcIpStr);
         std::cout << "[Info] Total Processed Packets: " << packetCount << std::endl;
         std::cout << "[Info] TCP: " << tcpCount << " | UDP: " << udpCount
                   << " | ICMP: " << icmpCount << " | Other: " << otherCount << std::endl;
+        std::cout << "[Info] Flood alerts: " << floodAlerts << std::endl;
         return true;
     }
 };
