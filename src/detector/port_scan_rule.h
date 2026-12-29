@@ -4,12 +4,11 @@
 // ports within `windowSeconds` (default 3). One alert per source until it drops below half.
 
 #include <cstdio>
-#include <set>
 #include <string>
 #include <unordered_map>
-#include <utility>
 
 #include "detection_types.h"
+#include "sliding_window_queue.h"
 
 namespace netvanguard {
 
@@ -24,16 +23,12 @@ public:
         if (p.protocol == Protocol::TCP && (p.tcpFlags & TCP_SYN) && (p.tcpFlags & TCP_ACK))
             return std::nullopt;
 
-        State& st = sources_[p.srcIp];
-        st.events.insert({p.timestamp, p.destPort});  // kept sorted by time
+        State& st = sources_.try_emplace(p.srcIp, window_).first->second;
         ++st.ports[p.destPort];
-
-        const double latest = st.events.rbegin()->first;
-        while (st.events.begin()->first < latest - window_) {
-            auto port = st.ports.find(st.events.begin()->second);
+        st.events.push(p.timestamp, p.destPort, [&st](std::uint16_t oldPort) {
+            auto port = st.ports.find(oldPort);
             if (--port->second == 0) st.ports.erase(port);
-            st.events.erase(st.events.begin());
-        }
+        });
 
         if (st.ports.size() < limit_) {
             if (st.ports.size() < limit_ / 2) st.inAlert = false;
@@ -45,13 +40,14 @@ public:
         char msg[200];
         std::snprintf(msg, sizeof msg, "Port scan: %s touched %zu unique ports on %s in %.3f s",
                       p.srcIp.c_str(), st.ports.size(), p.destIp.c_str(),
-                      latest - st.events.begin()->first);
+                      st.events.latest() - st.events.oldest());
         return Alert{p.timestamp, "PORT_SCAN", p.srcIp, p.destIp, "HIGH", msg};
     }
 
 private:
     struct State {
-        std::multiset<std::pair<double, std::uint16_t>> events;
+        explicit State(double window) : events(window) {}
+        SlidingWindowQueue events;  // one (time, destination port) per packet
         std::unordered_map<std::uint16_t, int> ports;
         bool inAlert = false;
     };

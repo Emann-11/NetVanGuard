@@ -1,0 +1,8 @@
+{
+  "port_scan_threshold": 50,
+  "port_scan_window_seconds": 3,
+  "syn_flood_pps": 500,
+  "ping_flood_pps": 200,
+  "rate_window_seconds": 1,
+  "blocklist_path": "blocklist.txt"
+}
