@@ -1,6 +1,5 @@
 #include "parser/PcapReader.h"
 #include "stats/TopTalkerHeap.h"
-#include "detector/AnomalyDetector.h"
 #include <iostream>
 
 class EngineController {
@@ -10,11 +9,9 @@ public:
         
         PcapReader reader("../samples/nmap_standard_scan.pcap");
         TopTalkerHeap tracker;
-        AnomalyDetector detector;
 
-        reader.readPackets(tracker, detector);
+        reader.readPackets(tracker);
 
-        detector.evaluateTraffic();
         tracker.displayStats();
     }
 };

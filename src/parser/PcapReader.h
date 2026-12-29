@@ -4,7 +4,8 @@
 #include <fstream>
 #include <cstdint>
 #include "../stats/TopTalkerHeap.h"
-#include "../detector/AnomalyDetector.h"
+#include "../detector/blocklist_rule.h"
+#include "../detector/port_scan_rule.h"
 #include "../detector/syn_flood_rule.h"
 #include "../detector/ping_flood_rule.h"
 
@@ -89,12 +90,14 @@ private:
     std::string filePath;
     netvanguard::SynFloodRule synFlood;
     netvanguard::PingFloodRule pingFlood;
-    int floodAlerts = 0;
+    netvanguard::PortScanRule portScan;
+    netvanguard::BlocklistRule blocklist;
+    int alertCount = 0;
 
     void runRule(netvanguard::DetectionRule& rule, const netvanguard::Packet& packet) {
         if (auto alert = rule.evaluate(packet)) {
             std::cout << "[ALERT][" << alert->severity << "] " << alert->message << std::endl;
-            floodAlerts++;
+            alertCount++;
         }
     }
 
@@ -106,7 +109,7 @@ private:
 public:
     explicit PcapReader(const std::string& path) : filePath(path) {}
 
-    bool readPackets(TopTalkerHeap& tracker, AnomalyDetector& detector) {
+    bool readPackets(TopTalkerHeap& tracker) {
         std::ifstream file(filePath, std::ios::binary);
         if (!file.is_open()) {
             std::cout << "[Error] PCAP file open nahi ho saki: " << filePath << std::endl;
@@ -116,6 +119,11 @@ public:
         PcapGlobalHeader g_header;
         file.read(reinterpret_cast<char*>(&g_header), sizeof(g_header));
         std::cout << "[Success] PCAP Global Header read! Magic Number: " << std::hex << g_header.magic_number << std::dec << std::endl;
+
+        if (blocklist.load("../blocklist.txt"))
+            std::cout << "[Info] Blocklist entries: " << blocklist.size() << std::endl;
+        else
+            std::cout << "[Warning] blocklist.txt not found, blocklist check is off" << std::endl;
 
         PcapPacketHeader p_header;
         int packetCount = 0;
@@ -220,13 +228,13 @@ public:
                 packet.payloadLen = static_cast<uint32_t>(remaining - 8);
             }
 
+            runRule(blocklist, packet);
+            runRule(portScan, packet);
             runRule(synFlood, packet);
             runRule(pingFlood, packet);
 
-            // Traffic ko TopTalkerHeap aur AnomalyDetector mein add karein
+            // Traffic ko TopTalkerHeap mein add karein
             tracker.addTraffic(srcIpStr, p_header.incl_len);
-          if (dstPort != 0) detector.analyzePacket(srcIpStr, dstPort);
-else detector.analyzePacket(srcIpStr);
 
             packetCount++;
         }
@@ -234,7 +242,7 @@ else detector.analyzePacket(srcIpStr);
         std::cout << "[Info] Total Processed Packets: " << packetCount << std::endl;
         std::cout << "[Info] TCP: " << tcpCount << " | UDP: " << udpCount
                   << " | ICMP: " << icmpCount << " | Other: " << otherCount << std::endl;
-        std::cout << "[Info] Flood alerts: " << floodAlerts << std::endl;
+        std::cout << "[Info] Total alerts: " << alertCount << std::endl;
         return true;
     }
 };
