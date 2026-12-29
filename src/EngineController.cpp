@@ -4,19 +4,22 @@
 
 class EngineController {
 public:
-    void runEngine() {
+    bool runEngine(const std::string& pcapPath, const netvanguard::Config& config) {
         std::cout << "[Engine] NetVanguard Full Pipeline with IDS Started..." << std::endl;
         
-        PcapReader reader("../samples/nmap_standard_scan.pcap");
+        PcapReader reader(pcapPath, config);
         TopTalkerHeap tracker;
 
-        if (!reader.readPackets(tracker)) return;
+        if (!reader.readPackets(tracker)) return false;
 
         tracker.displayStats();
 
-        if (netvanguard::writeReport("../report.html", reader.getProtocolCounts(), tracker.top(), reader.getAlerts()))
+        if (netvanguard::writeReport("report.html", reader.getProtocolCounts(), tracker.top(), reader.getAlerts()))
             std::cout << "[Info] Report saved to report.html" << std::endl;
-        else
+        else {
             std::cout << "[Error] Could not write report.html" << std::endl;
+            return false;
+        }
+        return true;
     }
 };

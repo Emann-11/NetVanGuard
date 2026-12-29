@@ -1,3 +1,7 @@
 alerts.json
 alerts.csv
 report.html
+
+build/
+*.exe
+t_*

@@ -12,11 +12,11 @@
                 "${workspaceFolder}\\src\\detector\\syn_flood_rule.cpp",
                 "${workspaceFolder}\\src\\detector\\ping_flood_rule.cpp",
                 "-o",
-                "${workspaceFolder}\\src\\main.exe",
+                "${workspaceFolder}\\netvanguard.exe",
                 "-lws2_32"
             ],
             "options": {
-                "cwd": "${workspaceFolder}\\src"
+                "cwd": "${workspaceFolder}"
             },
             "problemMatcher": [
                 "$gcc"

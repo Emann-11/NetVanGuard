@@ -10,6 +10,7 @@
 #include "../detector/port_scan_rule.h"
 #include "../detector/syn_flood_rule.h"
 #include "../detector/ping_flood_rule.h"
+#include "../config/Config.h"
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -90,6 +91,7 @@ const uint8_t PROTO_UDP  = 17;
 class PcapReader {
 private:
     std::string filePath;
+    std::string blocklistPath;
     netvanguard::SynFloodRule synFlood;
     netvanguard::PingFloodRule pingFlood;
     netvanguard::PortScanRule portScan;
@@ -112,7 +114,12 @@ private:
     static const int  DEBUG_LIMIT = 12;
 
 public:
-    explicit PcapReader(const std::string& path) : filePath(path) {}
+    PcapReader(const std::string& path, const netvanguard::Config& config)
+        : filePath(path),
+          blocklistPath(config.blocklistPath),
+          synFlood(config.synFloodPps, config.rateWindowSeconds),
+          pingFlood(config.pingFloodPps, config.rateWindowSeconds),
+          portScan(config.portScanThreshold, config.portScanWindowSeconds) {}
 
     const std::vector<netvanguard::Alert>& getAlerts() const { return alerts; }
     const netvanguard::ProtocolCounts& getProtocolCounts() const { return counts; }
@@ -126,14 +133,19 @@ public:
 
         PcapGlobalHeader g_header;
         file.read(reinterpret_cast<char*>(&g_header), sizeof(g_header));
+        // Only little-endian classic pcap (microseconds) with Ethernet frames is supported.
+        if (!file || g_header.magic_number != 0xa1b2c3d4 || g_header.network != 1) {
+            std::cout << "[Error] Unsupported file (need a classic Ethernet .pcap): " << filePath << std::endl;
+            return false;
+        }
         std::cout << "[Success] PCAP Global Header read! Magic Number: " << std::hex << g_header.magic_number << std::dec << std::endl;
 
-        if (blocklist.load("../blocklist.txt"))
+        if (blocklist.load(blocklistPath))
             std::cout << "[Info] Blocklist entries: " << blocklist.size() << std::endl;
         else
-            std::cout << "[Warning] blocklist.txt not found, blocklist check is off" << std::endl;
+            std::cout << "[Warning] Blocklist not found: " << blocklistPath << ", blocklist check is off" << std::endl;
 
-        if (!logger.open("../alerts.json", "../alerts.csv"))
+        if (!logger.open("alerts.json", "alerts.csv"))
             std::cout << "[Warning] Could not open alert log files" << std::endl;
 
         PcapPacketHeader p_header;
