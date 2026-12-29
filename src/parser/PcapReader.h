@@ -4,6 +4,8 @@
 #include <fstream>
 #include <cstdint>
 #include "../stats/TopTalkerHeap.h"
+#include "../report/ReportGenerator.h"
+#include <vector>
 #include "../detector/blocklist_rule.h"
 #include "../detector/port_scan_rule.h"
 #include "../detector/syn_flood_rule.h"
@@ -92,12 +94,15 @@ private:
     netvanguard::PingFloodRule pingFlood;
     netvanguard::PortScanRule portScan;
     netvanguard::BlocklistRule blocklist;
-    int alertCount = 0;
+    netvanguard::AlertLogger logger;
+    std::vector<netvanguard::Alert> alerts;
+    netvanguard::ProtocolCounts counts;
 
     void runRule(netvanguard::DetectionRule& rule, const netvanguard::Packet& packet) {
         if (auto alert = rule.evaluate(packet)) {
             std::cout << "[ALERT][" << alert->severity << "] " << alert->message << std::endl;
-            alertCount++;
+            logger.log(*alert);
+            alerts.push_back(*alert);
         }
     }
 
@@ -108,6 +113,9 @@ private:
 
 public:
     explicit PcapReader(const std::string& path) : filePath(path) {}
+
+    const std::vector<netvanguard::Alert>& getAlerts() const { return alerts; }
+    const netvanguard::ProtocolCounts& getProtocolCounts() const { return counts; }
 
     bool readPackets(TopTalkerHeap& tracker) {
         std::ifstream file(filePath, std::ios::binary);
@@ -124,6 +132,9 @@ public:
             std::cout << "[Info] Blocklist entries: " << blocklist.size() << std::endl;
         else
             std::cout << "[Warning] blocklist.txt not found, blocklist check is off" << std::endl;
+
+        if (!logger.open("../alerts.json", "../alerts.csv"))
+            std::cout << "[Warning] Could not open alert log files" << std::endl;
 
         PcapPacketHeader p_header;
         int packetCount = 0;
@@ -234,7 +245,7 @@ public:
             runRule(pingFlood, packet);
 
             // Traffic ko TopTalkerHeap mein add karein
-            tracker.addTraffic(srcIpStr, p_header.incl_len);
+            tracker.addTraffic(srcIpStr, dstIpStr, p_header.incl_len);
 
             packetCount++;
         }
@@ -242,7 +253,8 @@ public:
         std::cout << "[Info] Total Processed Packets: " << packetCount << std::endl;
         std::cout << "[Info] TCP: " << tcpCount << " | UDP: " << udpCount
                   << " | ICMP: " << icmpCount << " | Other: " << otherCount << std::endl;
-        std::cout << "[Info] Total alerts: " << alertCount << std::endl;
+        std::cout << "[Info] Total alerts: " << alerts.size() << std::endl;
+        counts = {tcpCount, udpCount, icmpCount, otherCount};
         return true;
     }
 };

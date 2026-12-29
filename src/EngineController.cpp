@@ -10,8 +10,13 @@ public:
         PcapReader reader("../samples/nmap_standard_scan.pcap");
         TopTalkerHeap tracker;
 
-        reader.readPackets(tracker);
+        if (!reader.readPackets(tracker)) return;
 
         tracker.displayStats();
+
+        if (netvanguard::writeReport("../report.html", reader.getProtocolCounts(), tracker.top(), reader.getAlerts()))
+            std::cout << "[Info] Report saved to report.html" << std::endl;
+        else
+            std::cout << "[Error] Could not write report.html" << std::endl;
     }
 };
