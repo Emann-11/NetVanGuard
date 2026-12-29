@@ -154,8 +154,18 @@ public:
         int debugShown = 0;
 
         while (file.read(reinterpret_cast<char*>(&p_header), sizeof(p_header))) {
+            // A corrupt length must not drive the allocation (256 KiB is libpcap's largest snaplen).
+            if (p_header.incl_len > 262144) {
+                std::cout << "[Warning] Corrupt packet length " << p_header.incl_len
+                          << ", stopped reading the capture" << std::endl;
+                break;
+            }
+
             std::string packetData(p_header.incl_len, '\0');
-            file.read(&packetData[0], p_header.incl_len);
+            if (!file.read(&packetData[0], p_header.incl_len)) {
+                std::cout << "[Warning] Truncated last packet, skipped" << std::endl;
+                break;
+            }
 
             // Need at least Ethernet + minimum IP header
             if (p_header.incl_len < sizeof(EthernetHeader) + sizeof(IPHeader)) {
