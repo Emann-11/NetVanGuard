@@ -30,7 +30,7 @@ Run from the project folder so that `config.json` is found. Output files are wri
 
 With the Visual Studio generator the program is in `build\Debug\netvanguard.exe`.
 
-Reads Ethernet `.pcap` and `.pcapng` files and analyses IPv4 and IPv6. The blocklist covers IPv4 only.
+Reads Ethernet `.pcap` and `.pcapng` files and analyses IPv4 and IPv6. The blocklist takes IPv4 and IPv6 addresses or CIDR ranges (IPv4-mapped forms such as `::ffff:1.2.3.4` are not accepted).
 
 `alerts.json` and `alerts.csv` keep alerts from earlier runs; `report.html` shows the latest run.
 

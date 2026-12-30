@@ -9,6 +9,7 @@
 
 #include "detection_types.h"
 #include "ip_blocklist_trie.h"
+#include "ipv6_blocklist_trie.h"
 
 namespace netvanguard {
 
@@ -24,16 +25,17 @@ public:
             const auto first = line.find_first_not_of(" \t\r");
             if (first == std::string::npos) continue;
             line = line.substr(first, line.find_last_not_of(" \t\r") - first + 1);
-            trie_.insert(line);
+            if (line.find(':') != std::string::npos) trie6_.insert(line);
+            else trie_.insert(line);
         }
         return true;
     }
 
-    std::size_t size() const { return trie_.size(); }
+    std::size_t size() const { return trie_.size() + trie6_.size(); }
 
     std::optional<Alert> evaluate(const Packet& p) override {
         for (const std::string* ip : {&p.srcIp, &p.destIp}) {
-            if (!trie_.contains(*ip) || !alerted_.insert(*ip).second) continue;
+            if (!(ip->find(':') != std::string::npos ? trie6_.contains(*ip) : trie_.contains(*ip)) || !alerted_.insert(*ip).second) continue;
             // If both ends are new blocked IPs, the second one alerts on its next packet.
             return Alert{p.timestamp, "BLOCKLIST", p.srcIp, p.destIp, "HIGH",
                          "Traffic with blocklisted IP " + *ip + " (" + p.srcIp + " -> " + p.destIp + ")"};
@@ -43,6 +45,7 @@ public:
 
 private:
     IPBlocklistTrie trie_;
+    IPv6BlocklistTrie trie6_;
     std::unordered_set<std::string> alerted_;
 };
 

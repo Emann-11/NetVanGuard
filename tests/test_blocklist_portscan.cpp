@@ -26,7 +26,7 @@ int main(int, char**) {
     assert(scan(200, 0.1) == 0);  // only about 31 ports in any 3 s window
 
     BlocklistRule block;
-    assert(block.load("blocklist.txt") && block.size() == 2);
+    assert(block.load("blocklist.txt") && block.size() == 3);
     assert(block.evaluate(pkt("203.0.113.9", "10.0.0.5", 80, 1)));
     assert(!block.evaluate(pkt("203.0.113.9", "10.0.0.5", 80, 2)));
     assert(block.evaluate(pkt("10.0.0.5", "198.51.100.7", 80, 3)));
