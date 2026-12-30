@@ -1,9 +1,10 @@
 #pragma once
 // FR-4.1: writes each alert to alerts.json and alerts.csv and flushes immediately.
-// Both files are started fresh on every run. Single-threaded use only.
+// Alerts are appended, so earlier runs are kept. Single-threaded use only.
 #include <cstdio>
 #include <ctime>
 #include <fstream>
+#include <iterator>
 #include <string>
 
 #include "../detector/detection_types.h"
@@ -45,11 +46,21 @@ inline std::string csvField(const std::string& s) {
 class AlertLogger {
 public:
     bool open(const std::string& jsonPath, const std::string& csvPath) {
-        json_.open(jsonPath, std::ios::binary | std::ios::trunc);
-        csv_.open(csvPath, std::ios::binary | std::ios::trunc);
-        first_ = true;
-        json_ << "[\n]\n" << std::flush;
-        csv_ << "timestamp,rule_id,src_ip,dest_ip,severity,message\n" << std::flush;
+        // Keep an existing JSON log if it ends the way we write it; otherwise move it aside.
+        std::string old;
+        {
+            std::ifstream in(jsonPath, std::ios::binary);
+            old.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+        const bool usable = old.size() >= 4 && old[0] == '[' && old.compare(old.size() - 3, 3, "\n]\n") == 0;
+        if (!old.empty() && !usable) std::rename(jsonPath.c_str(), (jsonPath + ".bak").c_str());
+        if (!usable) std::ofstream(jsonPath, std::ios::binary | std::ios::trunc) << "[\n]\n";
+        first_ = !usable || old == "[\n]\n";
+        json_.open(jsonPath, std::ios::binary | std::ios::in | std::ios::out);
+
+        const bool newCsv = std::ifstream(csvPath, std::ios::binary).peek() == std::ifstream::traits_type::eof();
+        csv_.open(csvPath, std::ios::binary | std::ios::app);
+        if (newCsv) csv_ << "timestamp,rule_id,src_ip,dest_ip,severity,message\n" << std::flush;
         return json_.good() && csv_.good();
     }
 

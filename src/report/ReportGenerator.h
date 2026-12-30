@@ -45,7 +45,7 @@ inline bool writeReport(const std::string& path, const ProtocolCounts& p,
          ".pie{width:180px;height:180px;border-radius:50%;-webkit-print-color-adjust:exact;print-color-adjust:exact}"
          ".k{display:inline-block;width:12px;height:12px;margin-right:6px}"
          "</style></head><body><h1>NetVanguard Security Report</h1>"
-      << "<p>IPv4 packets: " << p.total() << " | Alerts: " << alerts.size() << "</p>";
+      << "<p>IP packets: " << p.total() << " | Alerts: " << alerts.size() << "</p>";
 
     f << "<h2>Protocols</h2>";
     if (p.total()) {
