@@ -36,6 +36,14 @@ Reads Ethernet `.pcap` and `.pcapng` files and analyses IPv4 and IPv6. The block
 
 Packets with a bad IPv4 header checksum are not checked by the detection rules. Captures taken on the sending machine can have empty checksums (offload); use `--skip-checksum` for those.
 
+## GUI (optional)
+
+Build the program first (see above), then run with Python 3.8+:
+
+```
+python gui/netvanguard_gui.py
+```
+
 ## Configuration (`config.json`)
 
 | Key | Default | Meaning |
