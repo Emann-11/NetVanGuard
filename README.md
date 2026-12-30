@@ -30,7 +30,11 @@ Run from the project folder so that `config.json` is found. Output files are wri
 
 With the Visual Studio generator the program is in `build\Debug\netvanguard.exe`.
 
-Only classic little-endian Ethernet `.pcap` files are supported (not `.pcapng`), and only IPv4 packets are analysed.
+Reads Ethernet `.pcap` and `.pcapng` files and analyses IPv4 and IPv6. The blocklist covers IPv4 only.
+
+`alerts.json` and `alerts.csv` keep alerts from earlier runs; `report.html` shows the latest run.
+
+Packets with a bad IPv4 header checksum are not checked by the detection rules. Captures taken on the sending machine can have empty checksums (offload); use `--skip-checksum` for those.
 
 ## Configuration (`config.json`)
 

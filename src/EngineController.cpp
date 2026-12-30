@@ -4,11 +4,12 @@
 
 class EngineController {
 public:
-    bool runEngine(const std::string& pcapPath, const netvanguard::Config& config) {
+    bool runEngine(const std::string& pcapPath, const netvanguard::Config& config, bool verifyChecksums = true) {
         std::cout << "[Engine] NetVanguard Full Pipeline with IDS Started..." << std::endl;
         
         PcapReader reader(pcapPath, config);
         TopTalkerHeap tracker;
+        if (!verifyChecksums) reader.skipChecksumCheck();
 
         if (!reader.readPackets(tracker)) return false;
 
