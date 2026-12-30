@@ -5,6 +5,7 @@ Run from anywhere:  python gui/netvanguard_gui.py
 import json
 import os
 import queue
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -28,7 +29,7 @@ def find_program():
 
 
 def analyze(program, capture, skip_checksum):
-    """Run one analysis in its own folder. Returns (output, alerts, report path or None)."""
+    """Run one analysis in its own folder. Returns (output, alerts, report path, run folder)."""
     # A new folder each time, because the program appends to alerts.json.
     run_dir = Path(tempfile.mkdtemp(prefix="netvanguard_"))
     command = [str(program), str(Path(capture).resolve()), "--config", str(ROOT / "config.json")]
@@ -38,10 +39,12 @@ def analyze(program, capture, skip_checksum):
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     output = result.stdout + result.stderr
     if result.returncode != 0:
-        raise RuntimeError(output.strip() or f"NetVanguard stopped with code {result.returncode}")
+        shutil.rmtree(run_dir, ignore_errors=True)
+        raise RuntimeError(output.strip() or f"NetVanguard stopped with code {result.returncode}. "
+                           "If it was built with MinGW, rebuild it (a runtime DLL may be missing).")
     alerts = json.loads((run_dir / "alerts.json").read_text(encoding="utf-8"))
     report = run_dir / "report.html"
-    return output, alerts, report if report.is_file() else None
+    return output, alerts, report if report.is_file() else None, run_dir
 
 
 class App:
@@ -51,10 +54,12 @@ class App:
         self.skip = tk.BooleanVar()
         self.status = tk.StringVar(value="Choose a capture file.")
         self.report = None
+        self.run_dir = None
         self.results = queue.Queue()
 
         root.title("NetVanguard")
-        root.geometry("1100x600")
+        root.geometry("1150x600")
+        root.minsize(800, 450)
 
         top = ttk.Frame(root, padding=8)
         top.pack(fill="x")
@@ -65,6 +70,8 @@ class App:
         self.run_button.pack(side="left", padx=8)
         self.report_button = ttk.Button(top, text="Open report", command=self.open_report, state="disabled")
         self.report_button.pack(side="left")
+        self.save_button = ttk.Button(top, text="Save report...", command=self.save_report, state="disabled")
+        self.save_button.pack(side="left", padx=(8, 0))
 
         ttk.Label(root, textvariable=self.status, padding=(8, 0)).pack(anchor="w")
 
@@ -76,8 +83,15 @@ class App:
             self.table.column(key, width=width, stretch=key == "message")
         scroll = ttk.Scrollbar(middle, orient="vertical", command=self.table.yview)
         self.table.configure(yscrollcommand=scroll.set)
-        scroll.pack(side="right", fill="y")
-        self.table.pack(side="left", fill="both", expand=True)
+        across = ttk.Scrollbar(middle, orient="horizontal", command=self.table.xview)
+        self.table.configure(xscrollcommand=across.set)
+        self.table.grid(row=0, column=0, sticky="nsew")
+        scroll.grid(row=0, column=1, sticky="ns")
+        across.grid(row=1, column=0, sticky="ew")
+        middle.rowconfigure(0, weight=1)
+        middle.columnconfigure(0, weight=1)
+        self.table.bind("<Double-1>", self.show_alert)
+        root.bind("<Return>", lambda event: self.start())
 
         self.log = tk.Text(root, height=10, state="disabled")
         self.log.pack(fill="x", padx=8, pady=(0, 8))
@@ -95,7 +109,26 @@ class App:
         self.log.insert("end", text)
         self.log.configure(state="disabled")
 
+    def show_alert(self, event):
+        row = self.table.identify_row(event.y)
+        if row:
+            values = self.table.item(row, "values")
+            messagebox.showinfo("Alert details",
+                                "\n".join(f"{c[1]}: {v}" for c, v in zip(COLUMNS, values)))
+
+    def save_report(self):
+        target = filedialog.asksaveasfilename(defaultextension=".html", initialfile="report.html",
+                                              filetypes=[("HTML report", "*.html")])
+        if target and self.report:
+            try:
+                shutil.copyfile(self.report, target)
+                self.status.set(f"Report saved to {target}")
+            except OSError as error:
+                messagebox.showerror("NetVanguard", f"Could not save the report:\n{error}")
+
     def start(self):
+        if str(self.run_button["state"]) == "disabled":  # Enter pressed during a run
+            return
         if not Path(self.capture.get()).is_file():
             messagebox.showerror("NetVanguard", "Choose an existing capture file first.")
             return
@@ -108,6 +141,7 @@ class App:
         self.set_log("")
         self.report = None
         self.report_button.configure(state="disabled")
+        self.save_button.configure(state="disabled")
         self.run_button.configure(state="disabled")
         self.status.set("Analyzing...")
         args = (program, self.capture.get(), self.skip.get())
@@ -131,13 +165,17 @@ class App:
             self.status.set("Analysis failed.")
             self.set_log(str(error))
             return
-        output, alerts, self.report = result
+        output, alerts, self.report, run_dir = result
+        if self.run_dir:  # keep only the latest run in the temp folder
+            shutil.rmtree(self.run_dir, ignore_errors=True)
+        self.run_dir = run_dir
         for alert in alerts:
             self.table.insert("", "end", values=[alert.get(c[0], "") for c in COLUMNS])
         self.set_log(output)
         self.status.set(f"Done. Alerts: {len(alerts)}")
         if self.report:
             self.report_button.configure(state="normal")
+            self.save_button.configure(state="normal")
 
     def open_report(self):
         if self.report:
