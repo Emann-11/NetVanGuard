@@ -2,3 +2,5 @@
 # These are documentation-only example ranges; replace with real threat intel.
 203.0.113.0/24
 198.51.100.7
+# IPv6 documentation range (example only)
+2001:db8:bad::/48

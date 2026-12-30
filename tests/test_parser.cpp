@@ -6,6 +6,8 @@
 #include "../src/parser/CaptureFile.h"
 #include "../src/parser/PacketDecoder.h"
 #include "../src/report/AlertLogger.h"
+#include "../src/detector/ipv6_blocklist_trie.h"
+#include "../src/detector/sliding_window_queue.h"
 
 static std::string bytes(std::initializer_list<int> v) {
     std::string s;
@@ -52,6 +54,16 @@ int main() {
         assert(!c.next(f) && c.warning().empty());
     }
     std::remove("t.pcapng");
+
+    IPv6BlocklistTrie t;
+    assert(t.insert("2001:db8::/32") && t.insert("fe80::1") && t.size() == 2);
+    assert(t.contains("2001:db8:ffff::9") && t.contains("fe80:0:0:0:0:0:0:1"));
+    assert(!t.contains("2001:db9::1") && !t.contains("fe80::2") && !t.contains("10.0.0.1"));
+    for (const char* bad : {"", ":::", "1::2::3", "12345::", "::/129", "::/", "1:2:3", "g::"}) assert(!t.insert(bad));
+
+    netvanguard::SlidingWindowQueue q(1.0);
+    for (double when : {5.0, 4.5, 4.8, 3.0}) q.push(when);  // 3.0 is already outside the window
+    assert(q.count() == 3 && q.oldest() == 4.5 && q.latest() == 5.0);
 
     // Logs append across runs.
     std::remove("t_log.json");
